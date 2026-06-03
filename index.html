@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>文档智能分类归档系统</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --primary:#6366f1;--primary-dark:#4f46e5;--primary-light:#eef2ff;
+  --success:#22c55e;--success-light:#f0fdf4;
+  --danger:#ef4444;--danger-light:#fef2f2;
+  --warning:#f59e0b;--warning-light:#fffbeb;
+  --gray-50:#f9fafb;--gray-100:#f3f4f6;--gray-200:#e5e7eb;
+  --gray-300:#d1d5db;--gray-400:#9ca3af;--gray-500:#6b7280;
+  --gray-700:#374151;--gray-900:#111827;
+  --radius:10px;--shadow:0 2px 8px rgba(0,0,0,.07);
+}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;background:#f0f2f5;color:var(--gray-900);min-height:100vh;}
+
+/* ── Header ── */
+header{background:#fff;border-bottom:1px solid var(--gray-200);padding:0 32px;display:flex;align-items:center;gap:14px;height:60px;position:sticky;top:0;z-index:100;box-shadow:var(--shadow);}
+header .logo{font-size:26px;}
+header h1{font-size:17px;font-weight:700;}
+header .sub{font-size:12px;color:var(--gray-400);margin-left:4px;}
+header .spacer{flex:1;}
+.step-bar{display:flex;gap:0;align-items:center;}
+.step{display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:20px;font-size:12px;font-weight:500;color:var(--gray-400);cursor:pointer;transition:.2s;}
+.step.active{background:var(--primary-light);color:var(--primary);}
+.step.done{color:var(--success);}
+.step-arrow{color:var(--gray-300);font-size:10px;margin:0 2px;}
+
+/* ── Layout ── */
+.layout{display:flex;height:calc(100vh - 60px);}
+.sidebar{width:260px;background:#fff;border-right:1px solid var(--gray-200);display:flex;flex-direction:column;flex-shrink:0;overflow:hidden;}
+.main{flex:1;overflow-y:auto;padding:24px;}
+
+/* ── Sidebar ── */
+.sidebar-section{padding:16px;border-bottom:1px solid var(--gray-100);}
+.sidebar-section h3{font-size:11px;font-weight:600;color:var(--gray-400);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;}
+
+/* API config */
+.api-field{margin-bottom:8px;}
+.api-field label{font-size:12px;color:var(--gray-500);display:block;margin-bottom:4px;}
+.api-field input,.api-field select{width:100%;border:1px solid var(--gray-300);border-radius:6px;padding:7px 10px;font-size:12px;outline:none;background:#fff;}
+.api-field input:focus,.api-field select:focus{border-color:var(--primary);}
+
+/* Genre tags */
+.genre-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;}
+.genre-tag{display:flex;align-items:center;gap:4px;padding:3px 8px;border-radius:20px;font-size:11px;font-weight:500;border:1px solid;cursor:pointer;transition:.15s;}
+.genre-tag .del{opacity:.5;font-size:10px;}
+.genre-tag:hover .del{opacity:1;}
+.add-genre{display:flex;gap:6px;margin-top:4px;}
+.add-genre input{flex:1;border:1px solid var(--gray-300);border-radius:6px;padding:5px 8px;font-size:12px;outline:none;}
+
+/* Stats */
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.stat-box{background:var(--gray-50);border-radius:8px;padding:10px;text-align:center;}
+.stat-box .num{font-size:22px;font-weight:700;color:var(--primary);}
+.stat-box .lbl{font-size:11px;color:var(--gray-400);margin-top:2px;}
+
+/* Donut chart */
+.chart-wrap{display:flex;align-items:center;gap:12px;margin-top:10px;}
+.donut{position:relative;width:80px;height:80px;flex-shrink:0;}
+.donut svg{transform:rotate(-90deg);}
+.donut-center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--gray-700);}
+.legend{flex:1;}
+.legend-item{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--gray-700);margin-bottom:4px;}
+.legend-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+
+/* ── Buttons ── */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:8px;border:none;cursor:pointer;font-size:13px;font-weight:500;transition:.15s;white-space:nowrap;}
+.btn-primary{background:var(--primary);color:#fff;}
+.btn-primary:hover{background:var(--primary-dark);}
+.btn-primary:disabled{background:#a5b4fc;cursor:not-allowed;}
+.btn-secondary{background:var(--gray-100);color:var(--gray-700);}
+.btn-secondary:hover{background:var(--gray-200);}
+.btn-success{background:var(--success);color:#fff;}
+.btn-success:hover{background:#16a34a;}
+.btn-danger{background:var(--danger-light);color:var(--danger);}
+.btn-danger:hover{background:#fecaca;}
+.btn-sm{padding:5px 10px;font-size:12px;}
+.btn-xs{padding:3px 8px;font-size:11px;}
+input[type=file]{display:none;}
+
+/* ── Drop Zone ── */
+.drop-zone{background:#fff;border:2px dashed #c7d2fe;border-radius:14px;padding:40px 24px;text-align:center;cursor:pointer;transition:.2s;margin-bottom:20px;}
+.drop-zone.dragover{border-color:var(--primary);background:var(--primary-light);}
+.drop-zone .dz-icon{font-size:44px;margin-bottom:10px;}
+.drop-zone h2{font-size:17px;font-weight:600;margin-bottom:6px;}
+.drop-zone p{font-size:13px;color:var(--gray-500);margin-bottom:14px;}
+.formats{font-size:11px;color:var(--gray-400);margin-top:12px;}
+
+/* ── File Table ── */
+.section-header{display:flex;align-items:center;gap:10px;margin-bottom:14px;}
+.section-header h2{font-size:15px;font-weight:700;flex:1;}
+
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);}
+thead tr{background:var(--gray-50);}
+th{padding:10px 14px;font-size:12px;font-weight:600;color:var(--gray-500);text-align:left;border-bottom:1px solid var(--gray-200);}
+td{padding:10px 14px;font-size:13px;border-bottom:1px solid var(--gray-100);vertical-align:middle;}
+tr:last-child td{border-bottom:none;}
+tr:hover td{background:var(--gray-50);}
+.file-name-cell{display:flex;align-items:center;gap:8px;}
+.file-type-icon{font-size:18px;flex-shrink:0;}
+.fname{font-weight:500;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.status-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:20px;font-size:11px;font-weight:500;}
+.status-ok{background:#dcfce7;color:#16a34a;}
+.status-err{background:var(--danger-light);color:var(--danger);}
+.status-pending{background:var(--gray-100);color:var(--gray-500);}
+.status-loading{background:#fef9c3;color:#854d0e;}
+.genre-select{border:1px solid var(--gray-300);border-radius:6px;padding:4px 8px;font-size:12px;outline:none;background:#fff;max-width:120px;}
+
+/* ── Classify View ── */
+.classify-layout{display:flex;gap:16px;min-height:500px;}
+.pending-col{width:280px;flex-shrink:0;}
+.folders-col{flex:1;}
+.col-header{font-size:13px;font-weight:600;color:var(--gray-700);margin-bottom:10px;display:flex;align-items:center;gap:8px;}
+.col-header .count{background:var(--gray-200);color:var(--gray-600);padding:1px 7px;border-radius:20px;font-size:11px;}
+
+.file-chip{background:#fff;border:1px solid var(--gray-200);border-radius:8px;padding:8px 12px;margin-bottom:6px;cursor:grab;display:flex;align-items:center;gap:8px;font-size:12px;box-shadow:var(--shadow);transition:.15s;user-select:none;}
+.file-chip:hover{border-color:var(--primary);box-shadow:0 4px 12px rgba(99,102,241,.15);}
+.file-chip.dragging{opacity:.4;}
+.file-chip .chip-name{flex:1;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.file-chip .chip-words{font-size:11px;color:var(--gray-400);}
+
+.folder-card{background:#fff;border:2px solid var(--gray-200);border-radius:10px;margin-bottom:12px;overflow:hidden;transition:.2s;}
+.folder-card.drag-over{border-color:var(--primary);background:var(--primary-light);}
+.folder-header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--gray-50);border-bottom:1px solid var(--gray-100);cursor:pointer;}
+.folder-icon{font-size:20px;}
+.folder-name{font-weight:600;font-size:14px;flex:1;}
+.folder-count{font-size:12px;color:var(--gray-400);}
+.folder-body{padding:10px 12px;min-height:60px;}
+.folder-empty{color:var(--gray-400);font-size:12px;text-align:center;padding:16px;border:1.5px dashed var(--gray-300);border-radius:8px;}
+
+/* ── Output ── */
+.output-options{background:#fff;border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);margin-bottom:20px;}
+.output-options h3{font-size:14px;font-weight:600;margin-bottom:14px;}
+.opt-row{display:flex;align-items:center;gap:12px;margin-bottom:10px;font-size:13px;color:var(--gray-700);}
+.opt-row label{display:flex;align-items:center;gap:6px;cursor:pointer;}
+.opt-row input[type=radio],.opt-row input[type=checkbox]{width:14px;height:14px;accent-color:var(--primary);}
+
+.result-folder{background:#fff;border:1px solid var(--gray-200);border-radius:var(--radius);margin-bottom:14px;overflow:hidden;box-shadow:var(--shadow);}
+.result-folder-header{display:flex;align-items:center;gap:10px;padding:14px 18px;background:var(--success-light);border-bottom:1px solid #d1fae5;}
+.result-folder-header .rnum{background:var(--success);color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0;}
+.result-folder-header .rtitle{font-weight:700;font-size:14px;flex:1;}
+.result-folder-header .rmeta{font-size:12px;color:var(--gray-500);}
+.result-article{border-bottom:1px solid var(--gray-100);padding:12px 18px;}
+.result-article:last-child{border-bottom:none;}
+.result-article-title{font-size:13px;font-weight:500;margin-bottom:4px;display:flex;align-items:center;gap:8px;}
+.result-article-preview{font-size:12px;color:var(--gray-500);line-height:1.6;max-height:60px;overflow:hidden;}
+.result-actions{padding:12px 18px;border-top:1px solid var(--gray-100);display:flex;gap:8px;}
+
+/* ── Progress ── */
+.progress-card{background:#fff;border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);margin-bottom:20px;}
+.progress-label{font-size:14px;font-weight:500;margin-bottom:10px;color:var(--gray-700);}
+.progress-bar{background:var(--gray-200);border-radius:99px;height:8px;overflow:hidden;margin-bottom:8px;}
+.progress-fill{background:linear-gradient(90deg,var(--primary),#8b5cf6);height:100%;border-radius:99px;transition:width .4s;}
+.progress-sub{font-size:12px;color:var(--gray-400);}
+.progress-log{margin-top:12px;max-height:120px;overflow-y:auto;font-size:12px;color:var(--gray-500);line-height:1.8;}
+.log-item{padding:2px 0;}
+.log-ok{color:var(--success);}
+.log-err{color:var(--danger);}
+
+/* ── Error List ── */
+.error-list{background:var(--danger-light);border:1px solid #fecaca;border-radius:var(--radius);padding:16px;margin-bottom:20px;}
+.error-list h3{font-size:13px;font-weight:600;color:var(--danger);margin-bottom:8px;}
+.error-item{font-size:12px;color:#b91c1c;padding:3px 0;display:flex;gap:8px;}
+.error-item .ei-name{font-weight:500;}
+
+/* ── Toast ── */
+.toast{position:fixed;bottom:24px;right:24px;background:var(--gray-900);color:#fff;padding:12px 18px;border-radius:10px;font-size:13px;opacity:0;transform:translateY(8px);transition:.3s;z-index:9999;max-width:320px;}
+.toast.show{opacity:1;transform:translateY(0);}
+.toast.error{background:var(--danger);}
+.toast.success{background:#16a34a;}
+
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+/* Tabs */
+.tabs{display:flex;gap:2px;background:var(--gray-100);border-radius:10px;padding:3px;margin-bottom:20px;width:fit-content;}
+.tab{padding:7px 18px;border-radius:8px;font-size:13px;font-weight:500;color:var(--gray-500);cursor:pointer;transition:.15s;}
+.tab.active{background:#fff;color:var(--primary);box-shadow:var(--shadow);}
+
+/* Misc */
+.empty{text-align:center;padding:40px;color:var(--gray-400);font-size:13px;}
+.badge{padding:2px 8px;border-radius:20px;font-size:11px;font-weight:500;}
+.chip-genre{font-size:10px;padding:1px 6px;border-radius:10px;font-weight:500;}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <span class="logo">🗂️</span>
+  <h1>文档智能分类归档系统</h1>
+  <span class="sub">v2.0</span>
+  <div class="spacer"></div>
+  <div class="step-bar">
+    <div class="step active" id="step1" onclick="goStep(1)">① 导入解析</div>
+    <div class="step-arrow">›</div>
+    <div class="step" id="step2" onclick="goStep(2)">② 识别分类</div>
+    <div class="step-arrow">›</div>
+    <div class="step" id="step3" onclick="goStep(3)">③ 归档输出</div>
+  </div>
+</header>
+
+<div class="layout">
+<!-- Sidebar -->
+<div class="sidebar">
+  <!-- API -->
+  <div class="sidebar-section">
+    <h3>AI 配置</h3>
+    <div class="api-field">
+      <label>API Key</label>
+      <input type="password" id="apiKey" placeholder="sk-..."/>
+    </div>
+    <div class="api-field">
+      <label>模型</label>
+      <select id="modelSel">
+        <option value="gpt-4o-mini">gpt-4o-mini（快速）</option>
+        <option value="gpt-4o">gpt-4o（精准）</option>
+        <option value="deepseek-chat">deepseek-chat</option>
+        <option value="qwen-plus">qwen-plus</option>
+        <option value="qwen-turbo">qwen-turbo</option>
+      </select>
+    </div>
+    <div class="api-field">
+      <label>Base URL</label>
+      <input type="text" id="apiBase" placeholder="https://api.openai.com/v1"/>
+    </div>
+  </div>
+
+  <!-- Genre Tags -->
+  <div class="sidebar-section">
+    <h3>文体标签库</h3>
+    <div class="genre-tags" id="genreTags"></div>
+    <div class="add-genre">
+      <input type="text" id="newGenreInput" placeholder="新增文体..." maxlength="10"/>
+      <button class="btn btn-sm btn-primary" onclick="addGenre()">＋</button>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="sidebar-section" id="statSection" style="display:none;">
+    <h3>统计概览</h3>
+    <div class="stat-grid" id="statGrid"></div>
+    <div class="chart-wrap" id="chartWrap" style="margin-top:12px;"></div>
+  </div>
+
+  <!-- Actions -->
+  <div class="sidebar-section" style="margin-top:auto;">
+    <button class="btn btn-secondary btn-sm" style="width:100%;margin-bottom:6px;" onclick="clearAll()">🗑 清空重置</button>
+  </div>
+</div>
+
+<!-- Main -->
+<div class="main" id="mainArea">
+  <!-- STEP 1 -->
+  <div id="view1">
+    <div class="drop-zone" id="dropZone">
+      <div class="dz-icon">📂</div>
+      <h2>拖拽文件到此处批量导入</h2>
+      <p>支持不限数量文件同时导入，内容自动提取</p>
+      <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">＋ 选择文件</button>
+      <input type="file" id="fileInput" multiple accept=".txt,.md,.pdf,.doc,.docx"/>
+      <div class="formats">支持格式：TXT · MD · PDF · DOCX（.doc 有限支持）</div>
+    </div>
+
+    <!-- Error list -->
+    <div id="errorList" style="display:none;"></div>
+
+    <!-- File table -->
+    <div id="fileTableWrap" style="display:none;">
+      <div class="section-header">
+        <h2>📋 已导入文件</h2>
+        <span id="fileCountBadge" class="badge" style="background:var(--primary-light);color:var(--primary);"></span>
+        <div style="flex:1;"></div>
+        <button class="btn btn-sm btn-secondary" onclick="document.getElementById('fileInput').click()">＋ 继续添加</button>
+        <button class="btn btn-sm btn-primary" id="analyzeBtn" onclick="startAnalyze()">🤖 AI 识别文体</button>
+      </div>
+      <table id="fileTable">
+        <thead>
+          <tr>
+            <th>文件名</th>
+            <th>格式</th>
+            <th>字数</th>
+            <th>状态</th>
+            <th>文体识别</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="fileTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- STEP 2 -->
+  <div id="view2" style="display:none;">
+    <div class="section-header">
+      <h2>🗂️ 分类管理</h2>
+      <div style="flex:1;"></div>
+      <button class="btn btn-sm btn-secondary" onclick="resetToAuto()">↺ 恢复自动分类</button>
+      <button class="btn btn-sm btn-primary" onclick="goStep(3)">✅ 确认分类 → 生成输出</button>
+    </div>
+    <p style="font-size:13px;color:var(--gray-500);margin-bottom:16px;">拖拽文件卡片到对应文件夹可手动调整分类；也可直接确认 AI 自动分类结果。</p>
+    <div class="classify-layout">
+      <div class="pending-col">
+        <div class="col-header">📄 待分类 <span class="count" id="pendingCount">0</span></div>
+        <div id="pendingList"></div>
+      </div>
+      <div class="folders-col">
+        <div class="col-header">📁 分类文件夹</div>
+        <div id="folderList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 3 -->
+  <div id="view3" style="display:none;">
+    <div class="output-options">
+      <h3>⚙️ 输出选项</h3>
+      <div class="opt-row">
+        <span style="min-width:80px;font-weight:500;">输出形式：</span>
+        <label><input type="radio" name="outputMode" value="merge" checked/> 合并为汇总文档（每类一个文件）</label>
+        <label><input type="radio" name="outputMode" value="separate"/> 每篇单独保留原文件</label>
+        <label><input type="radio" name="outputMode" value="both"/> 两者都要</label>
+      </div>
+      <div class="opt-row">
+        <span style="min-width:80px;font-weight:500;">命名规则：</span>
+        <label><input type="radio" name="nameMode" value="genre" checked/> 按文体命名（如：散文合集.txt）</label>
+        <label><input type="radio" name="nameMode" value="custom"/> 自定义前缀：</label>
+        <input type="text" id="customPrefix" placeholder="前缀..." style="border:1px solid var(--gray-300);border-radius:6px;padding:5px 8px;font-size:12px;width:120px;outline:none;"/>
+      </div>
+    </div>
+
+    <!-- Progress -->
+    <div id="outputProgress" style="display:none;">
+      <div class="progress-card">
+        <div class="progress-label" id="outProgLabel">生成中...</div>
+        <div class="progress-bar"><div class="progress-fill" id="outProgFill" style="width:5%;"></div></div>
+        <div class="progress-sub" id="outProgSub"></div>
+        <div class="progress-log" id="outProgLog"></div>
+      </div>
+    </div>
+
+    <div id="outputResult" style="display:none;">
+      <div class="section-header">
+        <h2>✅ 归档结果</h2>
+        <div style="flex:1;"></div>
+        <button class="btn btn-success" onclick="downloadAll()">⬇️ 全部下载</button>
+      </div>
+      <div id="outputList"></div>
+    </div>
+
+    <div style="text-align:center;padding:20px;" id="outputStart">
+      <button class="btn btn-primary" style="font-size:15px;padding:12px 32px;" onclick="startOutput()">🚀 开始生成归档文档</button>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ── State ──────────────────────────────────────────────────────────────────
+const STATE = {
+  files: [],      // {id,name,type,text,wordCount,status,error,genre,collapsed}
+  genres: ['散文','公文','议论文','小说','诗歌','说明文','通知','报告','新闻','其他'],
+  folders: {},    // genre -> [fileId]
+  currentStep: 1,
+  outputDocs: []
+};
+
+const GENRE_COLORS = [
+  ['#e0e7ff','#6366f1'],['#dcfce7','#16a34a'],['#fef9c3','#854d0e'],
+  ['#fce7f3','#be185d'],['#e0f2fe','#0369a1'],['#f3e8ff','#7c3aed'],
+  ['#ffedd5','#c2410c'],['#f0fdf4','#15803d'],['#fef2f2','#dc2626'],
+  ['#f1f5f9','#475569']
+];
+
+function genreColor(genre) {
+  const idx = STATE.genres.indexOf(genre) % GENRE_COLORS.length;
+  return GENRE_COLORS[Math.max(0,idx)];
+}
+
+// ── Genre Tags ─────────────────────────────────────────────────────────────
+function renderGenreTags() {
+  const c = document.getElementById('genreTags');
+  c.innerHTML = STATE.genres.map((g,i) => {
+    const [bg,fg] = genreColor(g);
+    return `<span class="genre-tag" style="background:${bg};color:${fg};border-color:${fg}40;">
+      ${esc(g)} <span class="del" onclick="removeGenre(${i})">✕</span>
+    </span>`;
+  }).join('');
+}
+
+function addGenre() {
+  const inp = document.getElementById('newGenreInput');
+  const v = inp.value.trim();
+  if (!v) return;
+  if (STATE.genres.includes(v)) { showToast('已存在该文体', 'error'); return; }
+  STATE.genres.push(v);
+  inp.value = '';
+  renderGenreTags();
+  renderFolders();
+  renderFileTable();
+}
+
+function removeGenre(i) {
+  const g = STATE.genres[i];
+  if (['散文','公文','议论文','其他'].includes(g)) { showToast('默认文体不可删除', 'error'); return; }
+  STATE.genres.splice(i,1);
+  renderGenreTags();
+  renderFolders();
+  renderFileTable();
+}
+
+document.getElementById('newGenreInput').addEventListener('keydown', e => { if(e.key==='Enter') addGenre(); });
+
+// ── Step navigation ────────────────────────────────────────────────────────
+function goStep(n) {
+  if (n===2 && STATE.files.filter(f=>f.status==='ok').length===0) {
+    showToast('请先导入并解析文件', 'error'); return;
+  }
+  if (n===3 && Object.keys(STATE.folders).length===0) {
+    buildFolders(); goStep(2); return;
+  }
+  STATE.currentStep = n;
+  [1,2,3].forEach(i => {
+    document.getElementById(`view${i}`).style.display = i===n ? 'block' : 'none';
+    const s = document.getElementById(`step${i}`);
+    s.className = 'step' + (i===n?' active':i<n?' done':'');
+  });
+  if (n===2) renderClassifyView();
+  if (n===3) { document.getElementById('outputResult').style.display='none'; document.getElementById('outputStart').style.display='block'; }
+}
+
+// ── File Upload ────────────────────────────────────────────────────────────
+const dropZone = document.getElementById('dropZone');
+dropZone.addEventListener('dragover', e=>{e.preventDefault();dropZone.classList.add('dragover');});
+dropZone.addEventListener('dragleave', ()=>dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e=>{e.preventDefault();dropZone.classList.remove('dragover');handleFiles([...e.dataTransfer.files]);});
+document.getElementById('fileInput').addEventListener('change', e=>{handleFiles([...e.target.files]);e.target.value='';});
+
+async function handleFiles(newFiles) {
+  let added = 0;
+  for (const f of newFiles) {
+    if (STATE.files.find(x=>x.name===f.name)) { showToast(`跳过重复：${f.name}`,'error'); continue; }
+    const entry = {
+      id: Date.now()+Math.random(),
+      name: f.name, type: getExt(f.name),
+      text:'', wordCount:0, status:'loading', error:null, genre:null
+    };
+    STATE.files.push(entry);
+    added++;
+    renderFileTable();
+    // parse async
+    parseFile(f, entry);
+  }
+  if (added) {
+    document.getElementById('fileTableWrap').style.display='block';
+    dropZone.style.marginBottom='16px';
+  }
+}
+
+async function parseFile(file, entry) {
+  try {
+    let raw = '';
+    if (entry.type==='pdf') raw = await readPDF(file);
+    else if (entry.type==='docx') raw = await readDOCX(file);
+    else if (entry.type==='doc') raw = await readDOCBestEffort(file);
+    else raw = await file.text();
+
+    // Clean: remove format markers, excessive whitespace, non-content symbols
+    entry.text = cleanText(raw);
+    entry.wordCount = countWords(entry.text);
+    entry.status = entry.text.length > 10 ? 'ok' : 'error';
+    if (entry.status==='error') entry.error = '提取文本为空，文件可能为扫描件或加密文档';
+  } catch(e) {
+    entry.status = 'error';
+    entry.error = e.message || '解析失败';
+  }
+  renderFileTable();
+  updateStats();
+  renderErrors();
+}
+
+function cleanText(raw) {
+  return raw
+    .replace(/\r\n/g,'\n')
+    .replace(/\r/g,'\n')
+    .replace(/\t/g,' ')
+    .replace(/[ \u00a0\u3000]{2,}/g,' ')  // 多余空格
+    .replace(/\n{4,}/g,'\n\n\n')           // 过多空行
+    .replace(/[^\S\n]{2,}/g,' ')           // 行内多余空白
+    .trim();
+}
+
+async function readPDF(file) {
+  const pdf = await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+  let out='';
+  for(let i=1;i<=pdf.numPages;i++){
+    const pg=await pdf.getPage(i);
+    const ct=await pg.getTextContent();
+    out+=ct.items.map(s=>s.str).join(' ')+'\n';
+  }
+  return out;
+}
+
+async function readDOCX(file) {
+  const res=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});
+  return res.value;
+}
+
+async function readDOCBestEffort(file) {
+  try {
+    const t=await file.text();
+    return t.replace(/[^\u0020-\u007e\u4e00-\u9fff\u3000-\u303f\uff00-\uffef\n\r\t]/g,'');
+  } catch { return ''; }
+}
+
+function getExt(name) {
+  const e=name.split('.').pop().toLowerCase();
+  return ['pdf','docx','doc'].includes(e)?e:'text';
+}
+
+function countWords(t) {
+  if(!t) return 0;
+  return (t.match(/[\u4e00-\u9fff]/g)||[]).length+(t.match(/\b[a-zA-Z0-9]+\b/g)||[]).length;
+}
+
+// ── File Table ─────────────────────────────────────────────────────────────
+function renderFileTable() {
+  const tbody = document.getElementById('fileTableBody');
+  tbody.innerHTML = STATE.files.map(f => {
+    const statusHtml = {
+      ok:`<span class="status-badge status-ok">✓ 解析成功</span>`,
+      error:`<span class="status-badge status-err" title="${esc(f.error||'')}">✕ 解析失败</span>`,
+      loading:`<span class="status-badge status-loading">⟳ 解析中</span>`,
+      pending:`<span class="status-badge status-pending">— 待处理</span>`
+    }[f.status]||'';
+
+    const genreHtml = f.status==='ok'
+      ? (f.genre
+          ? `<span class="badge" style="background:${genreColor(f.genre)[0]};color:${genreColor(f.genre)[1]};">${esc(f.genre)}</span>`
+          : `<span style="color:var(--gray-400);font-size:12px;">未识别</span>`)
+      : `<span style="color:var(--gray-300);font-size:12px;">—</span>`;
+
+    const manualSel = f.status==='ok' ? `
+      <select class="genre-select" onchange="setGenre('${f.id}',this.value)">
+        <option value="">手动设置...</option>
+        ${STATE.genres.map(g=>`<option value="${g}" ${f.genre===g?'selected':''}>${g}</option>`).join('')}
+      </select>` : '';
+
+    return `<tr>
+      <td><div class="file-name-cell">
+        <span class="file-type-icon">${fileIcon(f.type)}</span>
+        <span class="fname" title="${esc(f.name)}">${esc(f.name)}</span>
+      </div></td>
+      <td><span style="font-size:12px;color:var(--gray-500);">.${f.type}</span></td>
+      <td><span style="font-size:12px;">${f.wordCount?f.wordCount.toLocaleString()+'字':'—'}</span></td>
+      <td>${statusHtml}</td>
+      <td style="display:flex;align-items:center;gap:6px;">${genreHtml}${manualSel}</td>
+      <td><button class="btn btn-xs btn-danger" onclick="removeFile('${f.id}')">✕</button></td>
+    </tr>`;
+  }).join('');
+
+  const badge = document.getElementById('fileCountBadge');
+  const ok = STATE.files.filter(f=>f.status==='ok').length;
+  badge.textContent = `${ok} / ${STATE.files.length} 个文件`;
+}
+
+function setGenre(id, genre) {
+  const f = STATE.files.find(x=>x.id==id);
+  if(f) { f.genre=genre||null; renderFileTable(); updateStats(); }
+}
+
+function removeFile(id) {
+  const i = STATE.files.findIndex(x=>x.id==id);
+  if(i>=0) STATE.files.splice(i,1);
+  renderFileTable(); updateStats(); renderErrors();
+}
+
+function renderErrors() {
+  const errs = STATE.files.filter(f=>f.status==='error');
+  const el = document.getElementById('errorList');
+  if(!errs.length){ el.style.display='none'; return; }
+  el.style.display='block';
+  el.innerHTML=`<div class="error-list">
+    <h3>⚠️ 以下文件解析异常（不影响其他文件流程）</h3>
+    ${errs.map(f=>`<div class="error-item">
+      <span class="ei-name">${esc(f.name)}</span>
+      <span>→ ${esc(f.error||'未知错误')}</span>
+    </div>`).join('')}
+  </div>`;
+}
+
+// ── Stats ──────────────────────────────────────────────────────────────────
+function updateStats() {
+  const ok = STATE.files.filter(f=>f.status==='ok');
+  if(!ok.length){ document.getElementById('statSection').style.display='none'; return; }
+  document.getElementById('statSection').style.display='block';
+
+  const total = ok.length;
+  const totalWords = ok.reduce((s,f)=>s+f.wordCount,0);
+  const genreMap = {};
+  ok.forEach(f=>{ const g=f.genre||'未识别'; genreMap[g]=(genreMap[g]||0)+1; });
+
+  document.getElementById('statGrid').innerHTML=`
+    <div class="stat-box"><div class="num">${total}</div><div class="lbl">总文件数</div></div>
+    <div class="stat-box"><div class="num">${Object.keys(genreMap).filter(g=>g!=='未识别').length}</div><div class="lbl">已识别类别</div></div>
+    <div class="stat-box"><div class="num">${totalWords>10000?(totalWords/10000).toFixed(1)+'万':totalWords.toLocaleString()}</div><div class="lbl">总字数</div></div>
+    <div class="stat-box"><div class="num">${ok.filter(f=>f.genre).length}</div><div class="lbl">已分类</div></div>
+  `;
+
+  // Donut chart
+  const entries = Object.entries(genreMap).filter(([g])=>g!=='未识别');
+  if(entries.length>0) {
+    const identified = entries.reduce((s,[,n])=>s+n,0);
+    renderDonut(entries, identified);
+  }
+}
+
+function renderDonut(entries, total) {
+  const R=36, C=40, circumference=2*Math.PI*R;
+  let offset=0;
+  const segments=[];
+  entries.forEach(([g,n],i)=>{
+    const pct=n/total;
+    const dash=pct*circumference;
+    const [,fg]=genreColor(g);
+    segments.push(`<circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="${fg}" stroke-width="10"
+      stroke-dasharray="${dash} ${circumference-dash}" stroke-dashoffset="${-offset}" opacity=".85"/>`);
+    offset+=dash;
+  });
+  document.getElementById('chartWrap').innerHTML=`
+    <div class="donut">
+      <svg width="80" height="80" viewBox="0 0 80 80">${segments.join('')}</svg>
+      <div class="donut-center">${total}篇</div>
+    </div>
+    <div class="legend">
+      ${entries.map(([g,n])=>{
+        const [,fg]=genreColor(g);
+        return `<div class="legend-item">
+          <div class="legend-dot" style="background:${fg};"></div>
+          <span>${esc(g)}</span>
+          <span style="margin-left:auto;color:var(--gray-400);">${n}篇 ${Math.round(n/total*100)}%</span>
+        </div>`;
+      }).join('')}
+    </div>`;
+}
+
+// ── AI Analyze ─────────────────────────────────────────────────────────────
+async function startAnalyze() {
+  const apiKey=document.getElementById('apiKey').value.trim();
+  if(!apiKey){showToast('请先填写 API Key','error');return;}
+  const ok=STATE.files.filter(f=>f.status==='ok');
+  if(!ok.length){showToast('没有可用文件','error');return;}
+
+  const btn=document.getElementById('analyzeBtn');
+  btn.disabled=true; btn.innerHTML='<span class="spinner"></span> 识别中...';
+
+  const model=document.getElementById('modelSel').value;
+  const apiBase=(document.getElementById('apiBase').value.trim()||'https://api.openai.com/v1').replace(/\/$/,'');
+
+  // 分批处理（每批10篇，避免token超限）
+  const batchSize=10;
+  let done=0;
+  for(let i=0;i<ok.length;i+=batchSize){
+    const batch=ok.slice(i,i+batchSize);
+    try {
+      await analyzeBatch(batch, apiBase, apiKey, model);
+    } catch(e) {
+      // 单批失败不影响其他批次
+      batch.forEach(f=>{ if(!f.genre) f.genre='其他'; });
+    }
+    done+=batch.length;
+    showToast(`已识别 ${done}/${ok.length} 篇`);
+    renderFileTable(); updateStats();
+  }
+
+  btn.disabled=false; btn.innerHTML='🤖 AI 识别文体';
+  showToast(`✅ 识别完成，共 ${ok.filter(f=>f.genre).length} 篇已分类`,'success');
+  buildFolders();
+}
+
+async function analyzeBatch(batch, base, key, model) {
+  const genreList=STATE.genres.join('、');
+  const docs=batch.map((f,i)=>`[${i}] 文件名：${f.name}\n内容摘要：${f.text.slice(0,300)}`).join('\n\n---\n\n');
+
+  const sys=`你是文体识别专家。根据文件名和内容摘要，判断每篇文档的文体类型。
+可选文体：${genreList}
+若不属于以上任何一种，填"其他"。
+返回严格JSON（无其他内容）：{"results":[{"id":0,"genre":"散文"},{"id":1,"genre":"公文"},...]}`;
+
+  const resp=await callAI(base,key,model,[
+    {role:'system',content:sys},
+    {role:'user',content:`请识别以下 ${batch.length} 篇文档的文体：\n\n${docs}`}
+  ]);
+
+  let parsed;
+  try{ parsed=JSON.parse(resp); }
+  catch(e){
+    const m=resp.match(/\{[\s\S]*\}/);
+    if(m) parsed=JSON.parse(m[0]); else throw new Error('格式异常');
+  }
+
+  (parsed.results||[]).forEach(r=>{
+    const f=batch[r.id];
+    if(f) f.genre=STATE.genres.includes(r.genre)?r.genre:'其他';
+  });
+}
+
+// ── Classify View ──────────────────────────────────────────────────────────
+function buildFolders() {
+  STATE.folders={};
+  const ok=STATE.files.filter(f=>f.status==='ok');
+  ok.forEach(f=>{
+    const g=f.genre||'未分类';
+    if(!STATE.folders[g]) STATE.folders[g]=[];
+    STATE.folders[g].push(f.id);
+  });
+}
+
+function renderClassifyView() {
+  buildFolders();
+  renderPending();
+  renderFolders();
+}
+
+function renderPending() {
+  const uncat=STATE.files.filter(f=>f.status==='ok'&&!f.genre);
+  document.getElementById('pendingCount').textContent=uncat.length;
+  document.getElementById('pendingList').innerHTML=uncat.length
+    ? uncat.map(f=>fileChipHtml(f,'pending')).join('')
+    : '<div class="empty" style="padding:20px;">所有文件已分类 ✓</div>';
+  initDragSources();
+}
+
+function renderFolders() {
+  const genres=[...new Set([...Object.keys(STATE.folders),...STATE.genres])];
+  document.getElementById('folderList').innerHTML=genres.map(g=>{
+    const ids=STATE.folders[g]||[];
+    const files=ids.map(id=>STATE.files.find(f=>f.id==id)).filter(Boolean);
+    const [bg,fg]=genreColor(g);
+    return `<div class="folder-card" id="folder-${esc(g)}"
+      ondragover="onFolderDragOver(event,'${esc(g)}')"
+      ondragleave="onFolderDragLeave(event,'${esc(g)}')"
+      ondrop="onFolderDrop(event,'${esc(g)}')">
+      <div class="folder-header" style="background:${bg}20;">
+        <span class="folder-icon">📁</span>
+        <span class="folder-name" style="color:${fg};">${esc(g)}</span>
+        <span class="folder-count">${files.length} 篇</span>
+      </div>
+      <div class="folder-body" id="folder-body-${esc(g)}">
+        ${files.length
+          ? files.map(f=>fileChipHtml(f,'folder')).join('')
+          : `<div class="folder-empty">拖拽文件到此处</div>`}
+      </div>
+    </div>`;
+  }).join('');
+  initDragSources();
+}
+
+function fileChipHtml(f, ctx) {
+  const [bg,fg]=f.genre?genreColor(f.genre):['#f3f4f6','#6b7280'];
+  return `<div class="file-chip" id="chip-${f.id}" draggable="true"
+    ondragstart="onChipDragStart(event,'${f.id}')">
+    <span>${fileIcon(f.type)}</span>
+    <span class="chip-name" title="${esc(f.name)}">${esc(f.name)}</span>
+    ${f.genre?`<span class="chip-genre" style="background:${bg};color:${fg};">${esc(f.genre)}</span>`:''}
+    <span class="chip-words">${f.wordCount?f.wordCount.toLocaleString()+'字':''}</span>
+  </div>`;
+}
+
+let dragFileId=null;
+function initDragSources() {
+  document.querySelectorAll('.file-chip').forEach(el=>{
+    el.addEventListener('dragstart', e=>{
+      dragFileId=el.id.replace('chip-','');
+      el.classList.add('dragging');
+    });
+    el.addEventListener('dragend', e=>{ el.classList.remove('dragging'); });
+  });
+}
+
+function onChipDragStart(e, id) { dragFileId=id; }
+function onFolderDragOver(e, genre) {
+  e.preventDefault();
+  document.getElementById(`folder-${genre}`)?.classList.add('drag-over');
+}
+function onFolderDragLeave(e, genre) {
+  document.getElementById(`folder-${genre}`)?.classList.remove('drag-over');
+}
+function onFolderDrop(e, genre) {
+  e.preventDefault();
+  document.getElementById(`folder-${genre}`)?.classList.remove('drag-over');
+  if(!dragFileId) return;
+  const f=STATE.files.find(x=>x.id==dragFileId);
+  if(!f) return;
+  // Remove from old folder
+  Object.keys(STATE.folders).forEach(g=>{
+    STATE.folders[g]=STATE.folders[g].filter(id=>id!=dragFileId);
+  });
+  // Add to new folder
+  if(!STATE.folders[genre]) STATE.folders[genre]=[];
+  STATE.folders[genre].push(dragFileId);
+  f.genre=genre;
+  dragFileId=null;
+  renderPending();
+  renderFolders();
+  updateStats();
+}
+
+function resetToAuto() {
+  STATE.files.forEach(f=>{ if(f._autoGenre) f.genre=f._autoGenre; });
+  buildFolders(); renderClassifyView();
+}
+
+// ── Output ─────────────────────────────────────────────────────────────────
+async function startOutput() {
+  document.getElementById('outputStart').style.display='none';
+  document.getElementById('outputProgress').style.display='block';
+
+  const outputMode=document.querySelector('input[name=outputMode]:checked').value;
+  const nameMode=document.querySelector('input[name=nameMode]:checked').value;
+  const prefix=document.getElementById('customPrefix').value.trim();
+
+  const genres=Object.keys(STATE.folders).filter(g=>STATE.folders[g].length>0);
+  STATE.outputDocs=[];
+  let done=0;
+
+  setOutProg(10,'整理分类结果...','');
+
+  for(const genre of genres){
+    const ids=STATE.folders[genre];
+    const files=ids.map(id=>STATE.files.find(f=>f.id==id)).filter(f=>f&&f.status==='ok');
+    if(!files.length) continue;
+
+    const docName=nameMode==='custom'&&prefix ? `${prefix}-${genre}` : genre;
+
+    if(outputMode==='merge'||outputMode==='both'){
+      let content=`【${genre}】文档合集\n${'═'.repeat(50)}\n\n`;
+      files.forEach((f,i)=>{
+        content+=`第${i+1}篇：${f.name}\n${'─'.repeat(40)}\n${f.text}\n\n`;
+      });
+      STATE.outputDocs.push({name:`${docName}合集.txt`,content,genre,type:'merge',fileCount:files.length});
+      addOutLog(`✓ 生成合集：${docName}合集.txt（${files.length}篇）`,'ok');
+    }
+    if(outputMode==='separate'||outputMode==='both'){
+      files.forEach(f=>{
+        STATE.outputDocs.push({name:`[${genre}]${f.name.replace(/\.[^.]+$/,'')}.txt`,content:f.text,genre,type:'single',fileCount:1});
+      });
+      addOutLog(`✓ 单独保留：${files.length} 个原文件`,'ok');
+    }
+
+    done++;
+    setOutProg(10+done/genres.length*85, `处理 ${genre}...`, `${done}/${genres.length} 个类别`);
+  }
+
+  setOutProg(100,'完成！','');
+  setTimeout(()=>{
+    document.getElementById('outputProgress').style.display='none';
+    renderOutputResult();
+  },500);
+}
+
+function setOutProg(pct,label,sub){
+  document.getElementById('outProgFill').style.width=pct+'%';
+  document.getElementById('outProgLabel').textContent=label;
+  document.getElementById('outProgSub').textContent=sub;
+}
+
+function addOutLog(msg,type){
+  const log=document.getElementById('outProgLog');
+  log.innerHTML+=`<div class="log-item log-${type}">${esc(msg)}</div>`;
+  log.scrollTop=log.scrollHeight;
+}
+
+function renderOutputResult(){
+  const list=document.getElementById('outputList');
+  const byGenre={};
+  STATE.outputDocs.forEach(d=>{ if(!byGenre[d.genre]) byGenre[d.genre]=[]; byGenre[d.genre].push(d); });
+
+  list.innerHTML=Object.entries(byGenre).map(([genre,docs],gi)=>{
+    const [bg,fg]=genreColor(genre);
+    return `<div class="result-folder">
+      <div class="result-folder-header">
+        <div class="rnum" style="background:${fg};">${gi+1}</div>
+        <div class="rtitle">📁 ${esc(genre)}</div>
+        <div class="rmeta">${docs.length} 个文件 · ${docs.reduce((s,d)=>s+countWords(d.content),0).toLocaleString()} 字</div>
+      </div>
+      ${docs.map(d=>`
+        <div class="result-article">
+          <div class="result-article-title">
+            📄 ${esc(d.name)}
+            <span class="badge" style="background:${bg};color:${fg};font-size:10px;">${d.type==='merge'?'合集':'单篇'}</span>
+            <span style="font-size:11px;color:var(--gray-400);">${countWords(d.content).toLocaleString()} 字</span>
+          </div>
+          <div class="result-article-preview">${esc(d.content.slice(0,120))}...</div>
+        </div>`).join('')}
+      <div class="result-actions">
+        ${docs.map((d,di)=>`<button class="btn btn-sm btn-secondary" onclick="downloadDoc(${gi},${di})">⬇️ ${esc(d.name)}</button>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('outputResult').style.display='block';
+  showToast(`✅ 生成完成，共 ${STATE.outputDocs.length} 个文件`,'success');
+}
+
+// ── Download ───────────────────────────────────────────────────────────────
+function downloadDoc(gi,di){
+  const byGenre={};
+  STATE.outputDocs.forEach(d=>{ if(!byGenre[d.genre]) byGenre[d.genre]=[]; byGenre[d.genre].push(d); });
+  const genre=Object.keys(byGenre)[gi];
+  const doc=byGenre[genre][di];
+  triggerDownload(doc.name, doc.content);
+}
+
+function downloadAll(){
+  STATE.outputDocs.forEach((d,i)=>setTimeout(()=>triggerDownload(d.name,d.content),i*300));
+}
+
+function triggerDownload(name,content){
+  const blob=new Blob([content],{type:'text/plain;charset=utf-8'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=name; a.click();
+}
+
+// ── AI Call ────────────────────────────────────────────────────────────────
+async function callAI(base,key,model,messages){
+  const resp=await fetch(`${base}/chat/completions`,{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`},
+    body:JSON.stringify({model,messages,temperature:0.1,max_tokens:2000,response_format:{type:'json_object'}})
+  });
+  if(!resp.ok){
+    const err=await resp.json().catch(()=>({}));
+    throw new Error(err.error?.message||`HTTP ${resp.status}`);
+  }
+  const data=await resp.json();
+  return data.choices?.[0]?.message?.content||'{}';
+}
+
+// ── Misc ───────────────────────────────────────────────────────────────────
+function clearAll(){
+  STATE.files.length=0; STATE.folders={}; STATE.outputDocs=[];
+  renderFileTable(); updateStats(); renderErrors();
+  document.getElementById('fileTableWrap').style.display='none';
+  document.getElementById('errorList').style.display='none';
+  goStep(1);
+  showToast('已清空');
+}
+
+let toastTimer;
+function showToast(msg,type=''){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.className='toast show'+(type?' '+type:'');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>t.classList.remove('show'),3000);
+}
+
+function fileIcon(t){ return {pdf:'📕',docx:'📘',doc:'📗',text:'📄'}[t]||'📄'; }
+function esc(s){ if(!s)return''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// Init
+renderGenreTags();
+</script>
+</body>
+</html>
